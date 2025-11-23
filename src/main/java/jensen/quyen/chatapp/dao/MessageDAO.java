@@ -2,15 +2,14 @@ package jensen.quyen.chatapp.dao;
 
 import jensen.quyen.chatapp.model.Message;
 
+import java.sql.SQLException;
 import java.util.List;
 
 public interface MessageDAO {
-    /**
-     * Spara meddelande. Returnera message med id eller null vid fel.
-     */
-    Message saveMessage(Message message);
 
-    List<Message> getMessagesByUserId(int userId);
+    void save(Message message) throws SQLException;
 
-    List<Message> getAllMessages();
+    List<Message> getAll() throws SQLException;
+
+    List<Message> getMessagesByUserId(int userId) throws SQLException;
 }

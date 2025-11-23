@@ -1,49 +1,48 @@
 package jensen.quyen.chatapp.server;
 
-import jensen.quyen.chatapp.ClientHandler;
-
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ChatServer {
+
     private final int port;
-    private ServerSocket serverSocket;
-    private final Set<ClientHandler> clients = Collections.synchronizedSet(new HashSet<>());
+    private final Set<ClientHandler> clients = ConcurrentHashMap.newKeySet();
 
     public ChatServer(int port) {
         this.port = port;
     }
 
-    public void start() throws IOException {
-        serverSocket = new ServerSocket(port);
-        System.out.println("Server startad på port " + port);
-
-        while (!serverSocket.isClosed()) {
-            Socket socket = serverSocket.accept();
-            ClientHandler handler = new ClientHandler(socket, this);
-            clients.add(handler);
-            new Thread(handler).start();
+    public void start() {
+        System.out.println("Server startar på port " + port + "...");
+        try (ServerSocket serverSocket = new ServerSocket(port)) {
+            while (true) {
+                Socket clientSocket = serverSocket.accept();
+                ClientHandler handler = new ClientHandler(clientSocket, this);
+                clients.add(handler);
+                new Thread(handler).start();
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
         }
     }
 
-    public void removeClient(ClientHandler handler) {
-        clients.remove(handler);
-        System.out.println("Klient borttagen. Kvar: " + clients.size());
-    }
+    void broadcast(String message, ClientHandler sender) {
+        String username = sender.getUser() != null ? sender.getUser().getUsername() : "Okänd";
+        System.out.println("Meddelande från " + username + ": " + message);
 
-    public void broadcast(String text, ClientHandler from) {
-        String msg = from.getUser() != null ? from.getUser().getUsername() + ": " + text : text;
-        synchronized (clients) {
-            for (ClientHandler c : clients) {
-                // Skicka bara om klienten är inloggad
-                if (c.getUser() != null) {
-                    c.sendMessage(msg);
-                }
+        for (ClientHandler client : clients) {
+            if (client != sender) {
+                client.sendMessage(username + ": " + message);
             }
         }
+    }
+
+    void removeClient(ClientHandler client) {
+        clients.remove(client);
+        String username = client.getUser() != null ? client.getUser().getUsername() : "Okänd";
+        System.out.println(username + " kopplade från.");
     }
 }

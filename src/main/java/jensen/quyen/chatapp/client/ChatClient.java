@@ -1,44 +1,43 @@
 package jensen.quyen.chatapp.client;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
 
 public class ChatClient {
-    private final String host;
-    private final int port;
-
-    public ChatClient(String host, int port) {
-        this.host = host;
-        this.port = port;
-    }
 
     public void start() {
+        String host = "localhost";
+        int port = 5555;
+
         try (Socket socket = new Socket(host, port);
              BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-             BufferedReader console = new BufferedReader(new InputStreamReader(System.in));
-             PrintWriter out = new PrintWriter(socket.getOutputStream(), true)) {
+             PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
+             BufferedReader console = new BufferedReader(new InputStreamReader(System.in))) {
 
-            Thread reader = new Thread(() -> {
+            // Lyssnar-tråd
+            new Thread(() -> {
                 try {
-                    String line;
-                    while ((line = in.readLine()) != null) {
-                        System.out.println(line);
+                    String response;
+                    while ((response = in.readLine()) != null) {
+                        System.out.println(response);
                     }
-                } catch (Exception e) { /* avslutad */ }
-            });
-            reader.setDaemon(true);
-            reader.start();
+                } catch (IOException ignored) {
+                }
+            }).start();
 
-            String input;
-            while ((input = console.readLine()) != null) {
-                out.println(input);
-                if ("/quit".equalsIgnoreCase(input)) break;
+            String userInput;
+            while ((userInput = console.readLine()) != null) {
+                out.println(userInput);
+                if (userInput.equalsIgnoreCase("/quit")) {
+                    break;
+                }
             }
-        } catch (Exception e) {
-            System.err.println("Klientfel: " + e.getMessage());
-            e.printStackTrace();
+
+        } catch (IOException e) {
+            System.out.println("Kunde inte ansluta till servern: " + e.getMessage());
         }
     }
 }

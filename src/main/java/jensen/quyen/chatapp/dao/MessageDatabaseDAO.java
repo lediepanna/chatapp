@@ -4,66 +4,79 @@ import jensen.quyen.chatapp.model.Message;
 import jensen.quyen.chatapp.util.DatabaseUtil;
 
 import java.sql.*;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MessageDatabaseDAO implements MessageDAO {
 
     @Override
-    public Message saveMessage(Message message) {
+    public void save(Message message) throws SQLException {
         String sql = "INSERT INTO messages (user_id, content, created_at) VALUES (?, ?, ?)";
+
         try (Connection conn = DatabaseUtil.getInstance().getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+
             stmt.setInt(1, message.getUserId());
             stmt.setString(2, message.getText());
-            stmt.setTimestamp(3, Timestamp.valueOf(message.getTimestamp()));
-            int rows = stmt.executeUpdate();
-            if (rows == 0) return null;
+            stmt.setTimestamp(3, Timestamp.valueOf(message.getCreatedAt()));
+
+            stmt.executeUpdate();
+
             try (ResultSet rs = stmt.getGeneratedKeys()) {
-                if (rs.next()) message.setId(rs.getInt(1));
+                if (rs.next()) {
+                    message.setId(rs.getInt(1));
+                }
             }
-            return message;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return null;
         }
     }
 
     @Override
-    public List<Message> getMessagesByUserId(int userId) {
-        String sql = "SELECT id, user_id, content, created_at FROM messages WHERE user_id = ? ORDER BY created_at ASC";
-        List<Message> list = new ArrayList<>();
-        try (Connection conn = DatabaseUtil.getInstance().getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, userId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapRow(rs));
-                }
-            }
-        } catch (SQLException e) { e.printStackTrace(); }
-        return list;
-    }
+    public List<Message> getAll() throws SQLException {
+        String sql = "SELECT id, user_id, content, created_at FROM messages ORDER BY created_at";
+        List<Message> result = new ArrayList<>();
 
-    @Override
-    public List<Message> getAllMessages() {
-        String sql = "SELECT id, user_id, content, created_at FROM messages ORDER BY created_at ASC";
-        List<Message> list = new ArrayList<>();
         try (Connection conn = DatabaseUtil.getInstance().getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
-            while (rs.next()) list.add(mapRow(rs));
-        } catch (SQLException e) { e.printStackTrace(); }
-        return list;
+
+            while (rs.next()) {
+                result.add(mapRowToMessage(rs));
+            }
+        }
+
+        return result;
     }
 
-    private Message mapRow(ResultSet rs) throws SQLException {
-        Message m = new Message();
-        m.setId(rs.getInt("id"));
-        m.setUserId(rs.getInt("user_id"));
-        m.setText(rs.getString("content"));
+    @Override
+    public List<Message> getMessagesByUserId(int userId) throws SQLException {
+        String sql = "SELECT id, user_id, content, created_at FROM messages " +
+                "WHERE user_id = ? ORDER BY created_at";
+
+        List<Message> result = new ArrayList<>();
+
+        try (Connection conn = DatabaseUtil.getInstance().getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setInt(1, userId);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapRowToMessage(rs));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private Message mapRowToMessage(ResultSet rs) throws SQLException {
+        int id = rs.getInt("id");
+        int userId = rs.getInt("user_id");
+        String content = rs.getString("content");
         Timestamp ts = rs.getTimestamp("created_at");
-        if (ts != null) m.setTimestamp(ts.toLocalDateTime());
-        return m;
+        LocalDateTime createdAt = ts.toLocalDateTime();
+
+        return new Message(id, userId, content, createdAt);
     }
 }

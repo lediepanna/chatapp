@@ -5,87 +5,111 @@ import jensen.quyen.chatapp.model.User;
 import jensen.quyen.chatapp.util.DatabaseUtil;
 
 import java.sql.*;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 public class UserDatabaseDAO implements UserDAO {
 
     @Override
-    public User register(User user) {
+    public User register(User user) throws SQLException {
         String sql = "INSERT INTO users (username, password) VALUES (?, ?)";
+
         try (Connection conn = DatabaseUtil.getInstance().getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+
             stmt.setString(1, user.getUsername());
             stmt.setString(2, user.getPassword());
-            int rows = stmt.executeUpdate();
-            if (rows == 0) return null;
+            stmt.executeUpdate();
+
             try (ResultSet rs = stmt.getGeneratedKeys()) {
-                if (rs.next()) user.setId(rs.getInt(1));
+                if (rs.next()) {
+                    user.setId(rs.getInt(1));
+                }
             }
-            return user;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return null;
         }
+
+        return user;
     }
 
+    /**
+     * VG: login gör en JOIN och hämtar både User + alla dess Message.
+     */
     @Override
-    public User login(String username, String password) {
-        // JOIN to also fetch messages (VG)
-        String sql = "SELECT u.id AS uid, u.username, u.password, " +
-                "m.id AS mid, m.content AS content, m.created_at AS created_at " +
-                "FROM users u LEFT JOIN messages m ON u.id = m.user_id " +
-                "WHERE u.username = ? AND u.password = ?";
+    public User login(String username, String password) throws SQLException {
+        String sql =
+                "SELECT u.id AS user_id, u.username, u.password, " +
+                        "       m.id AS msg_id, m.content, m.created_at " +
+                        "FROM users u " +
+                        "LEFT JOIN messages m ON u.id = m.user_id " +
+                        "WHERE u.username = ? AND u.password = ?";
+
+        User user = null;
+        List<Message> messages = new ArrayList<>();
+
         try (Connection conn = DatabaseUtil.getInstance().getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
+
             stmt.setString(1, username);
             stmt.setString(2, password);
+
             try (ResultSet rs = stmt.executeQuery()) {
-                User user = null;
-                List<Message> messages = new ArrayList<>();
+
                 while (rs.next()) {
                     if (user == null) {
+                        int userId = rs.getInt("user_id");
+                        String uname = rs.getString("username");
+                        String pwd = rs.getString("password");
+
                         user = new User();
-                        user.setId(rs.getInt("uid"));
-                        user.setUsername(rs.getString("username"));
-                        user.setPassword(rs.getString("password"));
+                        user.setId(userId);
+                        user.setUsername(uname);
+                        user.setPassword(pwd);
                     }
-                    int mid = rs.getInt("mid");
+
+                    int msgId = rs.getInt("msg_id");
                     if (!rs.wasNull()) {
-                        Message m = new Message();
-                        m.setId(mid);
-                        m.setUserId(user.getId());
-                        m.setText(rs.getString("content"));
+                        Message msg = new Message();
+                        msg.setId(msgId);
+                        msg.setUserId(user.getId());
+                        msg.setText(rs.getString("content"));
                         Timestamp ts = rs.getTimestamp("created_at");
-                        if (ts != null) m.setTimestamp(ts.toLocalDateTime());
-                        messages.add(m);
+                        if (ts != null) {
+                            msg.setCreatedAt(ts.toLocalDateTime());
+                        } else {
+                            msg.setCreatedAt(LocalDateTime.now());
+                        }
+                        messages.add(msg);
                     }
                 }
-                if (user != null) user.setMessages(messages);
-                return user;
             }
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return null;
         }
+
+        if (user != null) {
+            user.setMessages(messages);
+        }
+
+        return user;
     }
 
     @Override
-    public User findById(int id) {
-        String sql = "SELECT id, username, password FROM users WHERE id = ?";
+    public List<User> getAll() throws SQLException {
+        String sql = "SELECT id, username, password FROM users";
+        List<User> result = new ArrayList<>();
+
         try (Connection conn = DatabaseUtil.getInstance().getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, id);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    User u = new User();
-                    u.setId(rs.getInt("id"));
-                    u.setUsername(rs.getString("username"));
-                    u.setPassword(rs.getString("password"));
-                    return u;
-                }
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+
+            while (rs.next()) {
+                User u = new User();
+                u.setId(rs.getInt("id"));
+                u.setUsername(rs.getString("username"));
+                u.setPassword(rs.getString("password"));
+                result.add(u);
             }
-        } catch (SQLException e) { e.printStackTrace(); }
-        return null;
+        }
+
+        return result;
     }
 }
